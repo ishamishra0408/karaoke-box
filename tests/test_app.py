@@ -42,6 +42,33 @@ def test_detects_every_key(tonic, mode):
     assert (key["tonic"], key["mode"]) == (tonic, mode)
 
 
+MINOR, MAJOR = (0, 3, 7), (0, 4, 7)
+
+
+@pytest.mark.parametrize("tonic", range(12))
+@pytest.mark.parametrize("mode, chords", [
+    ("minor", [(0, MINOR), (10, MAJOR), (8, MAJOR), (10, MAJOR), (0, MINOR), (10, MAJOR), (8, MAJOR), (0, MINOR)]),  # i VII VI VII
+    ("major", [(0, MAJOR), (9, MINOR), (2, MINOR), (7, MAJOR)] * 2),                                                  # I vi ii V
+])
+def test_detects_pop_keys(tonic, mode, chords):
+    """Pop in a minor key uses the plain 7th, not the raised one. Notes alone got both of these wrong."""
+    mono = np.concatenate([sum(tone(57 + tonic + root + n, 2) for n in shape) + tone(33 + tonic + root, 2, 0.25)
+                           for root, shape in chords]).astype(np.float32)
+    key = audio.detect_key(np.stack([mono, mono]))
+    assert (key["tonic"], key["mode"]) == ((9 + tonic) % 12, mode)
+
+
+def test_one_held_note_is_never_sure():
+    note = tone(57, 10).astype(np.float32)
+    assert not audio.detect_key(np.stack([note, note]))["sure"]
+
+
+def test_a_few_notes_still_get_a_key():
+    mono = sum(tone(60 + n, 1) for n in (0, 4, 7)).astype(np.float32)
+    key = audio.detect_key(np.stack([mono, mono]))
+    assert (key["tonic"], key["mode"]) == (0, "major")
+
+
 @pytest.mark.parametrize("semis", [-6, -3, -1, 1, 2, 5])
 def test_shift_moves_key_and_keeps_length(semis):
     src = song(0, "major")

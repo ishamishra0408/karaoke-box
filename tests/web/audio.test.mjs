@@ -44,6 +44,16 @@ for (const tonic of [0, 3, 7, 10]) {
     assert.deepEqual([b.tonic, b.mode], [tonic, "minor"]);
   });
 }
+for (const tonic of [0, 2, 5, 9])
+  test(`finds pop keys, where minor has the plain 7th, on note ${tonic}`, () => {
+    const c = 48 + tonic, twice = x => [...x, ...x];
+    const a = detectKey(song([minor(c), major(c + 10), major(c + 8), major(c + 10), minor(c), major(c + 10), major(c + 8), minor(c)]));
+    assert.deepEqual([a.tonic, a.mode], [tonic, "minor"]);
+    const b = detectKey(song(twice([major(c), minor(c + 9), minor(c + 2), major(c + 7)])));
+    assert.deepEqual([b.tonic, b.mode], [tonic, "major"]);
+  });
+test("a single chord still gets a key", () => { const key = detectKey(song([major(60)])); assert.deepEqual([key.tonic, key.mode], [0, "major"]); });
+test("one held note is never sure", () => { const note = tone(220, 10); assert.equal(detectKey([note, note]).sure, false); });
 test("silence has no key", () => assert.equal(detectKey([new Float32Array(SR * 6), new Float32Array(SR * 6)]), null));
 
 // 40 plucked notes, so both pitch and timing can be measured.

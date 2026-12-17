@@ -1,5 +1,6 @@
 """Server behaviour with downloading and audio work replaced by quick stand-ins."""
 import json
+import os
 import threading
 import time
 
@@ -286,3 +287,26 @@ def test_two_tabs_time_the_words_once(web, monkeypatch):
 def test_only_this_computer_and_the_private_network_are_answered(web):
     for host, want in (("localhost", 200), ("my-mac.tail1.ts.net", 200), ("evil.example", 400), ("ts.net.evil.example", 400)):
         assert web.get("/", headers={"host": host}).status_code == want, host
+
+
+def test_saved_songs_get_their_key_checked_again_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    monkeypatch.setattr(server, "closing", threading.Event())
+    better, asked = {"tonic": 2, "mode": "minor"}, []
+    monkeypatch.setattr(audio, "load_pitched", lambda folder: folder.name)
+    monkeypatch.setattr(audio, "detect_key", lambda song: asked.append(song) or (better if song == A else 1 / 0))
+    for vid in (A, B):
+        (tmp_path / vid).mkdir()
+        (tmp_path / vid / "meta.json").write_text(json.dumps({"video": {"id": vid}, "key": {"tonic": 0, "mode": "major"}}))
+        os.utime(tmp_path / vid / "meta.json", (1000, 1000))
+    server._recheck_keys()
+    saved = {vid: json.loads((tmp_path / vid / "meta.json").read_text()) for vid in (A, B)}
+    assert saved[A]["key"] == better and saved[A]["video"] == {"id": A}
+    assert saved[B]["key"] == {"tonic": 0, "mode": "major"}          # one that can't be read stays as it was
+    assert (tmp_path / A / "meta.json").stat().st_mtime == 1000       # opening order is kept
+    asked.clear()
+    server._recheck_keys()
+    assert asked == [B]
+    server.closing.set()                                              # shutting down doesn't wait for this
+    server._recheck_keys()
+    assert asked == [B]

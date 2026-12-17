@@ -2,6 +2,7 @@
 import fcntl
 import json
 import logging
+import os
 import re
 import shutil
 import threading
@@ -20,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 KEEP_SONGS = 10
 TIMED = 2       # raise this when word timing improves, so saved songs are timed again
+KEYED = 3       # raise this when key finding improves, so saved songs are checked again
 GONE = "That song isn't loaded any more. Paste the link again."
 log = logging.getLogger("backing-track")
 
@@ -34,6 +36,7 @@ jobs_lock = threading.Lock()
 render_lock = threading.Lock()
 words_lock = threading.Lock()
 worker = ThreadPoolExecutor(max_workers=1)
+closing = threading.Event()
 
 
 class Cancelled(Exception):
@@ -42,13 +45,16 @@ class Cancelled(Exception):
 
 @asynccontextmanager
 async def lifespan(_):
+    closing.clear()
     with open(DATA.parent / ".running.lock", "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             _clear_unfinished()
+            worker.submit(_recheck_keys)
         except BlockingIOError:
             pass  # another copy is running, and unfinished songs may be its work
         yield
+    closing.set()
     for stop in list(stops.values()):  # so Ctrl-C doesn't wait for a whole song
         stop.set()
     worker.shutdown(wait=False, cancel_futures=True)
@@ -174,7 +180,7 @@ def _process(vid: str, stop: threading.Event):
         audio.save_stems(stems, folder)
         src.unlink(missing_ok=True)
         wav.unlink(missing_ok=True)
-        meta = {"video": video, "key": key}
+        meta = {"video": video, "key": key, "keyed": KEYED}
         (folder / "meta.json").write_text(json.dumps(meta))
         report({"stage": "ready", **meta})
         _evict(keep=vid)
@@ -196,6 +202,23 @@ def _clear_unfinished():
     for folder in DATA.glob("*"):
         if sources.VIDEO_ID.fullmatch(folder.name) and not (folder / "meta.json").exists():
             shutil.rmtree(folder, ignore_errors=True)
+
+
+def _recheck_keys():
+    """Find the key again for songs saved before key finding improved."""
+    for meta in DATA.glob("*/meta.json"):
+        if closing.is_set():
+            return
+        try:
+            saved = json.loads(meta.read_text())
+            if saved.get("keyed") == KEYED:
+                continue
+            saved |= {"key": audio.detect_key(audio.load_pitched(meta.parent)), "keyed": KEYED}
+            used = meta.stat()
+            _write(meta, saved)
+            os.utime(meta, (used.st_atime, used.st_mtime))   # still counts as last used when it was
+        except Exception:   # the song stays as it was
+            log.exception("checking the key of %s again failed", meta.parent.name)
 
 
 def _evict(keep: str):
