@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karaoke Box</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f5f3; --panel: #ffffff; --ink: #1c211e; --soft: #5d665f; --line: #d5dad4;
+    --accent: #0f6b4f; --on-accent: #ffffff; --bad: #a3271b;
+    --ivory: #ffffff; --ebony: #232926; --key-line: #aab2aa;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141816; --panel: #1d2320; --ink: #e9eeea; --soft: #9ea9a1; --line: #343c37;
+      --accent: #5fcca3; --on-accent: #0c1f18; --bad: #ff9c8f;
+      --ivory: #e4e9e5; --ebony: #0b0e0c; --key-line: #6d7770;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 56px; }
+  h1 { font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 6px; }
+  h2 { font-size: 18px; line-height: 1.35; margin: 0; overflow-wrap: anywhere; }
+  p { margin: 0; }
+  .soft { color: var(--soft); font-size: 14px; }
+  input, select, button { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  form { display: flex; gap: 8px; }
+  #form { margin: 20px 0 8px; }
+  input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; background: var(--panel);
+    border: 1px solid var(--key-line); border-radius: 8px; }
+  .primary, .plain { height: 46px; padding: 0 20px; border-radius: 8px; font-weight: 600; white-space: nowrap;
+    display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+  .primary { border: 0; background: var(--accent); color: var(--on-accent); }
+  .plain { border: 1px solid var(--key-line); background: none; color: inherit; }
+  .small { height: 36px; padding: 0 12px; font-size: 14px; }
+  .primary:disabled, .plain:disabled, .primary[aria-disabled=true] { opacity: .45; cursor: default; pointer-events: none; }
+  .link { background: none; border: 0; padding: 4px 0; color: var(--accent); text-decoration: underline; font-size: 14px; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  section { margin-top: 24px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  #error { color: var(--bad); margin-top: 16px; }
+
+  #matches ul { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--line); }
+  #matches li { border-bottom: 1px solid var(--line); }
+  #matches li button { width: 100%; padding: 12px 4px; background: none; border: 0; text-align: left;
+    display: grid; grid-template-columns: 1fr auto; gap: 0 16px; }
+  #matches button:hover .name { text-decoration: underline; }
+  #matches .name { overflow-wrap: anywhere; }
+  #matches .time { font-variant-numeric: tabular-nums; }
+  #matches .same { color: var(--accent); }
+
+  #steps { list-style: none; margin: 12px 0; padding: 0; }
+  #steps li { display: flex; gap: 10px; padding: 4px 0; color: var(--soft); }
+  #steps li::before { content: "○"; width: 1em; }
+  #steps li.done::before { content: "✓"; color: var(--accent); }
+  #steps li.now { color: var(--ink); font-weight: 600; }
+  #steps li.now::before { content: "●"; color: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+
+  /* The karaoke screen stays dark in both themes, like a TV. */
+  #player { padding: 0; overflow: hidden; }
+  #stage { background: #0a100d; color: #f3f7f4; min-height: 300px; padding: 16px 20px 24px;
+    display: grid; grid-template-rows: auto 1fr; gap: 16px; }
+  #bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #9fb0a6; font-size: 14px; }
+  #bar h2 { font-size: 14px; font-weight: 500; }
+  #full { height: 36px; border: 1px solid #47564d; background: none; color: #f3f7f4; border-radius: 8px; padding: 0 12px; white-space: nowrap; }
+  #words { align-self: center; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+  #words p { transition: opacity .2s; }
+  #before, #after { color: #8fa297; font-size: clamp(17px, 2.6vw, 22px); line-height: 1.35; min-height: 1.35em; }
+  #now { color: #ffd94a; font-size: clamp(28px, 5.4vw, 44px); font-weight: 700; line-height: 1.2;
+    letter-spacing: -0.01em; min-height: 2.4em; margin: 12px 0 !important; }
+  #now.flash { animation: flash .45s ease-out; }
+  @keyframes flash { from { color: #ffffff; transform: scale(1.045); } }
+  #now { white-space: pre-line; }
+  #now span { color: #f3f7f4; transition: color .1s; }
+  #now span.on { color: #ffd94a; }
+  #now.rest { color: #8fa297; letter-spacing: .3em; }
+  #now.note { color: #c9d6ce; font-size: 18px; font-weight: 400; letter-spacing: 0; }
+
+  #deck { padding: 16px 20px 20px; }
+  #transport { display: flex; align-items: center; gap: 14px; }
+  #play { width: 52px; padding: 0; border-radius: 50%; height: 52px; flex: none; }
+  #play::before { content: ""; width: 18px; height: 20px; background: currentColor; clip-path: polygon(12% 0, 100% 50%, 12% 100%); }
+  #play.on::before { clip-path: polygon(8% 0, 38% 0, 38% 100%, 62% 100%, 62% 0, 92% 0, 92% 100%, 8% 100%); }
+  #seek { padding: 0; border: 0; background: none; accent-color: var(--accent); cursor: pointer; }
+  #time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #keys { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; margin: 16px 0 12px; }
+  #keys p { text-align: center; line-height: 1.35; }
+  #keys strong { display: block; font-size: 20px; }
+  #player.busy #shift { animation: pulse 1.4s ease-in-out infinite; }
+  .step { width: 52px; height: 46px; padding: 0; font-size: 22px; }
+  #piano { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); height: 120px; user-select: none; }
+  #piano button { border: 1px solid var(--key-line); border-radius: 0 0 6px 6px; padding: 0 0 8px;
+    display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-weight: 600; line-height: 1.2; }
+  #piano .white { background: var(--ivory); color: #1c211e; margin-left: -1px; }
+  #piano .black { position: absolute; top: 0; width: 9.6%; height: 60%; transform: translateX(-50%);
+    background: var(--ebony); color: #f2f5f2; font-size: 12px; z-index: 1; }
+  #piano button[aria-checked=true] { background: var(--accent); color: var(--on-accent); }
+  #piano button:focus-visible { z-index: 2; }
+  #piano small { font-size: 11px; font-weight: 400; }
+  #piano .black small { font-size: 9px; }
+  #foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; }
+  #tune { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 4px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  .row > :first-child { flex: 0 0 150px; }
+  .row form { flex: 1 1 260px; }
+  .row input { height: 36px; }
+  select { height: 36px; padding: 0 8px; background: var(--panel); border: 1px solid var(--key-line); border-radius: 6px; }
+  #nudge { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; }
+  footer { margin-top: 32px; }
+
+  #player.big { position: fixed; inset: 0; z-index: 10; margin: 0; overflow: auto; display: flex; flex-direction: column; border: 0; border-radius: 0; }
+  #player.big #stage { flex: 1; }
+  #player.big #now { font-size: clamp(36px, 7vw, 104px); }
+  #player.big #before, #player.big #after { font-size: clamp(20px, 3vw, 42px); }
+  #player.big #deck { width: 100%; max-width: 900px; margin: 0 auto; }
+  #player.big :is(#foot, #tune) { display: none; }
+
+  @media (prefers-reduced-motion: reduce) { #steps li.now::before, #player.busy #shift, #now.flash { animation: none; } }
+  @media (max-width: 480px) {
+    main { padding: 24px 14px 40px; }
+    #form { flex-direction: column; }
+    #form input { flex: none; }
+    #deck { padding: 14px; }
+    .row > :first-child { flex-basis: 100%; }
+    #piano .black { width: 11.5%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Karaoke Box</h1>
+  <p class="soft">Takes the vocals out of a song, shows the words in time, and plays it in your key.</p>
+
+  <form id="form">
+    <input type="text" inputmode="url" id="url" required aria-label="YouTube or Spotify song link"
+           placeholder="Paste a YouTube or Spotify link" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="primary" id="go">Get song</button>
+  </form>
+  <p id="error" role="alert" hidden></p>
+
+  <section id="matches" hidden>
+    <h2 id="track"></h2>
+    <p class="soft">Spotify doesn't share its audio. Pick the matching YouTube version to use.</p>
+    <ul id="list"></ul>
+  </section>
+
+  <section id="working" class="panel" hidden>
+    <h2 id="working-title"></h2>
+    <p class="soft" id="queued" hidden>Waiting for another song to finish first.</p>
+    <ol id="steps" aria-live="polite">
+      <li data-stage="downloading"><span></span></li>
+      <li data-stage="separating"><span></span></li>
+      <li data-stage="key"><span></span></li>
+    </ol>
+    <button type="button" class="link" id="cancel">Cancel</button>
+  </section>
+
+  <section id="player" class="panel" hidden>
+    <div id="stage">
+      <div id="bar"><h2 id="title"></h2><button type="button" id="full">Full screen</button></div>
+      <div id="words"><p id="before"></p><p id="now"></p><p id="after"></p></div>
+    </div>
+    <div id="deck">
+      <div id="transport">
+        <button type="button" class="primary" id="play" aria-label="Play" disabled></button>
+        <input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="Place in the song" disabled>
+        <span class="soft" id="time"></span>
+      </div>
+      <div id="keys">
+        <button type="button" class="plain step" id="lower" aria-label="Key down one semitone">−</button>
+        <p aria-live="polite"><strong id="key-name"></strong><span class="soft" id="shift"></span></p>
+        <button type="button" class="plain step" id="higher" aria-label="Key up one semitone">+</button>
+      </div>
+      <div id="piano" role="radiogroup" aria-label="Key to play the song in"></div>
+      <div id="foot">
+        <a class="primary" id="save" download>Download MP3</a>
+        <button type="button" class="link" id="fix" aria-expanded="false" aria-controls="tune">Something off?</button>
+      </div>
+      <div id="tune" hidden>
+        <div class="row">
+          <span>Words out of time</span>
+          <button type="button" class="plain small" id="earlier">Earlier</button>
+          <span id="nudge"></span>
+          <button type="button" class="plain small" id="later">Later</button>
+        </div>
+        <div class="row">
+          <label for="search">Wrong or no words</label>
+          <form id="search-form">
+            <input id="search" required maxlength="300" placeholder="Artist and song name" autocomplete="off">
+            <button class="plain small" id="search-go">Search</button>
+          </form>
+        </div>
+        <p class="soft" id="found" role="status"></p>
+        <div class="row">
+          <label for="original">Original key wrong</label>
+          <select id="original"></select>
+          <span class="soft" id="hint"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="soft">Use songs you have the right to copy. Audio is processed on the Mac running this page. Words come from lrclib.net, which is sent the song's title and artist.</footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const FLATS = { 1: "Db", 3: "Eb", 6: "Gb", 8: "Ab", 10: "Bb" };
+const pretty = s => s.replace("#", "♯").replace(/([A-G])b/, "$1♭");
+const noteName = i => pretty(NOTES[i]) + (FLATS[i] ? " / " + pretty(FLATS[i]) : "");
+const clock = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+
+// So one tab's Cancel doesn't stop another's song. Kept across reloads of the same tab.
+const TAB = (() => {
+  try { return sessionStorage.tab ||= Math.random().toString(36).slice(2); }
+  catch { return Math.random().toString(36).slice(2); }
+})();
+let run = 0;          // bumps on every new song so stale replies are ignored
+let working = null;   // id of the song being processed
+let song = null;      // { id, tonic, mode, target }
+let audioUrl = null;  // version the user wants; may still be in the making
+let loaded = null;    // version that can be heard now: { base, semis }
+
+async function api(path, body, method = body ? "POST" : "GET") {
+  let res;
+  try {
+    res = await fetch(path, { method, headers: body && { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  } catch { throw new Error("The app isn't running. Start it again with run.sh."); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Try again."), { status: res.status });
+  return data;
+}
+
+function show(id) {
+  for (const s of ["matches", "working", "player"]) $(s).hidden = s !== id;
+}
+function fail(err) { $("error").textContent = err.message; $("error").hidden = false; }
+function reset() {
+  run++;
+  if (working) api(`/api/songs/${working}?tab=${TAB}`, null, "DELETE").catch(() => {});
+  working = null; song = null; audioUrl = null; loaded = null;
+  clearTimeout(timer); setLyrics(null); setBig(false);
+  player.clear(); dragging = null; stayAwake(false);
+  show(null); $("error").hidden = true;
+  return run;
+}
+
+/* ---------- playing ---------- */
+
+// A browser's own player can report a place it isn't playing (seconds off in Safari), which puts
+// the words out of time. So each version is loaded whole and started at an exact moment on the
+// sound hardware's clock, and the words follow that same clock.
+const player = (() => {
+  const FADE = 0.03;
+  let ctx = null, sound = null, now = null;      // now: { source, level, began } while playing
+  let from = 0;                                  // place in the song at clock time now.began
+  const length = () => sound ? sound.duration : 0;
+  const place = () => Math.min(length(), now ? from + Math.max(0, ctx.currentTime - now.began) : from);
+
+  function context() {
+    if (ctx) return ctx;
+    if (navigator.audioSession) navigator.audioSession.type = "playback";    // iPhone: play even on silent
+    ctx = new AudioContext();
+    // A phone call or a locked screen stops the clock, so show that it has stopped.
+    ctx.onstatechange = () => { if (now && ctx.state !== "running") pause(); };
+    return ctx;
+  }
+  function stop(at) {
+    const { source, level } = now; now = null;
+    source.onended = null;
+    level.gain.setValueAtTime(1, at); level.gain.linearRampToValueAtTime(0, at + FADE);
+    source.stop(at + FADE);
+  }
+  function start(at, spot) {
+    const source = ctx.createBufferSource(), level = ctx.createGain();
+    source.buffer = sound; source.connect(level).connect(ctx.destination);
+    level.gain.setValueAtTime(0, at); level.gain.linearRampToValueAtTime(1, at + FADE);
+    source.onended = () => { if (now?.source === source) { now = null; from = length(); } };
+    source.start(at, spot);
+    from = spot; now = { source, level, began: at };
+  }
+  // Swap what is playing at one moment, so nothing is skipped or repeated.
+  function restart(spot) {
+    const at = ctx.currentTime + 0.02;
+    if (now) { spot ??= from + at - now.began; stop(at); }
+    if (spot < length()) start(at, Math.max(0, spot)); else from = length();
+  }
+  function pause() { if (!now) return; from = place(); stop(ctx.currentTime); }
+
+  return {
+    get playing() { return !!now; },
+    get length() { return length(); },
+    /** The place being heard, allowing for the time sound takes to reach the speakers. */
+    get heard() { return now ? Math.max(0, place() - (ctx.outputLatency || ctx.baseLatency || 0)) : from; },
+    decode: data => context().decodeAudioData(data),
+    /** Use this version from now on, at the same place. */
+    use(next) { sound = next; if (now) restart(); else from = Math.min(from, length()); },
+    async play() {
+      if (now || !sound) return;
+      await ctx.resume();                        // browsers only allow sound after a click
+      if (!now && sound) restart(from >= length() - 0.05 ? 0 : from);
+    },
+    pause,
+    seek(spot) { if (now) restart(spot); else from = Math.min(length(), Math.max(0, spot)); },
+    clear() { if (now) stop(ctx.currentTime); sound = null; from = 0; },
+  };
+})();
+
+let dragging = null;     // where the slider is while it's being moved
+$("play").onclick = () => player.playing ? player.pause() : player.play();
+$("seek").oninput = () => { dragging = +$("seek").value; };
+// Letting go also counts: Safari sends no "change" when the slider ends up back where it started.
+function letGo() { if (dragging !== null) { player.seek(dragging); dragging = null; } }
+$("seek").onchange = letGo;
+for (const end of ["pointerup", "pointercancel", "touchend"]) addEventListener(end, letGo);
+const JUMPS = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -30, PageUp: 30 };
+$("seek").onkeydown = e => {
+  if (!(e.key in JUMPS) || e.metaKey || e.ctrlKey || e.altKey) return;
+  e.preventDefault(); player.seek(player.heard + JUMPS[e.key]);
+};
+document.addEventListener("keydown", e => {
+  if (e.key !== " " || $("player").hidden || (e.target !== $("seek") && e.target.closest("input, select, button, a"))) return;
+  e.preventDefault(); if (!e.repeat) $("play").click();
+});
+// After a mouse click, Space should play or pause, not press the same button again.
+$("player").addEventListener("click", e => { if (e.pointerType === "mouse") e.target.closest("button")?.blur(); });
+// A phone that locks itself stops the music, so keep the screen on while a song plays.
+let awake = null;
+function stayAwake(on) {
+  awake?.then(lock => lock?.release()).catch(() => {});
+  awake = on && navigator.wakeLock ? navigator.wakeLock.request("screen").catch(() => null) : null;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && player.playing) stayAwake(true); });
+function drawPlayer() {
+  const at = dragging ?? player.heard, on = player.playing, time = `${clock(Math.floor(at))} / ${clock(Math.floor(player.length))}`;
+  if ($("play").classList.contains("on") !== on) { $("play").classList.toggle("on", on); $("play").setAttribute("aria-label", on ? "Pause" : "Play"); stayAwake(on); }
+  $("play").disabled = $("seek").disabled = !player.length;
+  if ($("time").textContent !== time) { $("time").textContent = time; $("seek").setAttribute("aria-valuetext", time.replace("/", "of")); }
+  if (dragging === null) { $("seek").max = player.length || 1; $("seek").value = at; }
+}
+
+/* ---------- finding and processing a song ---------- */
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const mine = reset();
+  $("go").disabled = true; $("go").textContent = "Looking…";
+  try {
+    const found = await api("/api/lookup", { url: $("url").value });
+    if (mine !== run) return;
+    if (found.kind === "youtube") processSong(found.videos[0]);
+    else showMatches(found);
+  } catch (err) { if (mine === run) fail(err); }
+  finally { $("go").disabled = false; $("go").textContent = "Get song"; }
+};
+
+function showMatches({ track, videos }) {
+  $("track").textContent = `${track.title} by ${track.artist} (${clock(track.duration)})`;
+  $("list").replaceChildren(...videos.map(v => {
+    const li = document.createElement("li"), b = document.createElement("button");
+    const add = (cls, text) => { const s = document.createElement("span"); s.className = cls; s.textContent = text; b.append(s); };
+    b.type = "button";
+    add("name", v.title); add("time", clock(v.duration));
+    add("soft", v.channel); add("soft same", v.same_length ? "Same length" : "");
+    b.onclick = () => processSong(v, track);
+    li.append(b);
+    return li;
+  }));
+  show("matches");
+}
+
+async function processSong(video, track) {
+  const mine = reset();
+  working = video.id;
+  $("working-title").textContent = video.title;
+  drawSteps({ stage: "waiting" });
+  show("working");
+  try {
+    let job = await api("/api/songs", { video_id: video.id, tab: TAB });
+    while (mine === run && job.stage !== "ready") {
+      if (job.stage === "failed") throw new Error(job.error);
+      drawSteps(job);
+      await new Promise(r => setTimeout(r, 700));
+      if (mine === run) job = await api("/api/songs/" + video.id);
+    }
+    if (mine !== run) return;
+    working = null;
+    openPlayer(video.id, job);
+    findLyrics(track ? { title: track.title, artist: track.artist } : {});
+  } catch (err) { if (mine === run) { working = null; show(null); fail(err); } }
+}
+$("cancel").onclick = reset;
+
+function drawSteps(job) {
+  const items = [...$("steps").children], at = items.findIndex(li => li.dataset.stage === job.stage);
+  $("queued").hidden = !job.behind;
+  ["Getting the audio", "Removing the vocals", "Finding the key"].forEach((text, i) => {
+    items[i].className = i < at ? "done" : i === at ? "now" : "";
+    items[i].firstElementChild.textContent = text + (i === at && job.progress ? ` ${Math.round(job.progress * 100)}%` : "");
+  });
+}
+
+/* ---------- lyrics ---------- */
+
+let lines = null, shown = null, nudge = 0;
+const REST_AFTER = 10;   // seconds a line stays up before a long gap counts as a break
+
+function setLyrics(found, note = "") {
+  lines = found && found.lines; shown = null;
+  // When each line comes up: just before its first word, once the last line's words are done.
+  let done = 0;
+  for (const l of lines || []) {
+    l.from = Math.max(done, l.words ? Math.min(l.t, l.words[0][0] - 0.15) : l.t);
+    done = l.words ? l.words.at(-1)[0] + 0.25 : l.from;
+  }
+  $("now").className = "note"; $("now").textContent = note;
+  $("before").textContent = $("after").textContent = "";
+  if (lines) drawLyrics();
+}
+
+async function findLyrics(ask) {
+  const mine = run, id = song.id;
+  $("found").textContent = "";
+  if (!lines) setLyrics(null, "Finding the words…");
+  $("search-go").disabled = true;
+  try {
+    const got = await api(`/api/songs/${id}/lyrics`, ask);
+    if (mine !== run) return;
+    useNudge(got);
+    setLyrics(got);
+    $("found").textContent = `Using: ${got.track} by ${got.artist}.` +
+      (got.unsure ? " It's a different length, so the timing may be off." : "");
+    if (!got.timed) timeWords(mine, got);
+  } catch (err) {
+    if (mine !== run) return;
+    $("found").textContent = err.message;
+    if (!lines) { setLyrics(null, err.message); showTune(true); }
+  } finally { if (mine === run) $("search-go").disabled = false; }
+}
+// Lines work straight away; single words follow once they've been matched to the singing.
+async function timeWords(mine, before) {
+  const note = $("found").textContent, mineStill = () => mine === run && lines === before.lines;
+  $("found").textContent = note + " Timing each word…";
+  let got = null;
+  try { got = await api(`/api/songs/${song.id}/words`, {}); } catch { /* keep whole lines */ }
+  if (!mineStill()) return;
+  const matched = got && got.lines.some(l => l.words);
+  if (matched) { useNudge(got); setLyrics(got); }
+  $("found").textContent = note + (got && !matched ? " The words don't line up with the singing, so whole lines are shown. If they're wrong, search for others."
+    : matched && !got.timed ? " The exact word timing couldn't be loaded, so words may be slightly off. Check your connection, then get the song again." : "");
+}
+$("search-form").onsubmit = e => { e.preventDefault(); findLyrics({ search: $("search").value }); };
+
+function drawLyrics() {
+  if (!lines) return;
+  const t = (dragging ?? player.heard) - nudge;
+  let i = -1;
+  while (i + 1 < lines.length && lines[i + 1].from <= t) i++;
+  const here = lines[i], next = lines.slice(i + 1).find(l => l.text);
+  const wait = next ? next.from - t : Infinity;
+  const last = here && (here.words ? here.words.at(-1)[0] - REST_AFTER + 3 : here.t);
+  const resting = !here || !here.text || (t - last > REST_AFTER && wait > 1);
+  // In a break, three dots count down to the next line.
+  const state = resting ? "rest" + (next ? Math.min(3, Math.ceil(wait)) : 0) : i;
+  if (state === shown) return lightWords(here, t);
+  shown = state;
+  const now = $("now");
+  if (resting) {
+    now.className = "rest"; now.textContent = !next ? "" : wait > 3 ? "♪" : "●".repeat(Math.ceil(wait));
+    $("before").textContent = "";
+  } else {
+    now.className = "";
+    if (here.words) {
+      now.replaceChildren(...here.words.map(w => Object.assign(document.createElement("span"), { textContent: w[1] })));
+      lightWords(here, t);
+    } else {
+      now.textContent = here.text;
+      void now.offsetWidth; now.className = "flash";   // restart the flash
+    }
+    $("before").textContent = i > 0 ? lines[i - 1].text : "";
+  }
+  $("after").textContent = next ? next.text : "";
+}
+function lightWords(line, t) {
+  if (line?.words && $("now").childElementCount === line.words.length)
+    line.words.forEach(([at], i) => $("now").children[i].classList.toggle("on", at <= t));
+}
+(function tick() { if (!$("player").hidden) { drawPlayer(); drawLyrics(); } requestAnimationFrame(tick); })();
+
+function store(key, value) {
+  try { return value === undefined ? localStorage.getItem(key) : localStorage.setItem(key, value); } catch { return null; }
+}
+function drawNudge() { $("nudge").textContent = (nudge > 0 ? "+" : nudge < 0 ? "−" : "") + Math.abs(nudge).toFixed(1) + " s"; }
+// Remembered for these words with this video, so other words start from zero. Whole lines and
+// single words are kept apart: word times follow the singing and don't need a fix made for lines.
+let nudgeKey = "";
+function useNudge(found) {
+  const kind = found.lines.some(l => l.words) ? "words" + (found.timed || "") : "lines";
+  nudgeKey = `offset:${song.id}:${found.id}:${kind}`; nudge = +(store(nudgeKey) || 0); drawNudge();
+}
+function moveWords(by) { nudge = Math.round((nudge + by) * 10) / 10; store(nudgeKey, nudge); shown = null; drawNudge(); }
+$("earlier").onclick = () => moveWords(-0.3);
+$("later").onclick = () => moveWords(0.3);
+
+function showTune(open) { $("tune").hidden = !open; $("fix").setAttribute("aria-expanded", open); }
+$("fix").onclick = () => showTune($("tune").hidden);
+
+// Fill the window ourselves, and the whole screen too where the browser allows it.
+function setBig(on) {
+  $("player").classList.toggle("big", on);
+  document.body.style.overflow = on ? "hidden" : "";
+  $("full").textContent = on ? "Exit full screen" : "Full screen";
+}
+$("full").onclick = () => {
+  const on = !$("player").classList.contains("big");
+  setBig(on);
+  if (on) document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen();
+};
+document.onfullscreenchange = () => { if (!document.fullscreenElement) setBig(false); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") setBig(false); });
+
+/* ---------- key ---------- */
+
+for (const mode of ["major", "minor"])
+  for (let i = 0; i < 12; i++) $("original").add(new Option(`${noteName(i)} ${mode}`, `${i} ${mode}`));
+
+const WHITE = [0, 2, 4, 5, 7, 9, 11], BLACK = { 1: 1, 3: 2, 6: 4, 8: 5, 10: 6 };
+for (let i = 0; i < 12; i++) {
+  const b = document.createElement("button");
+  b.type = "button"; b.dataset.note = i;
+  b.setAttribute("role", "radio");
+  b.setAttribute("aria-label", noteName(i));
+  b.append(pretty(NOTES[i]));
+  if (FLATS[i]) { const s = document.createElement("small"); s.textContent = pretty(FLATS[i]); b.append(s); }
+  if (WHITE.includes(i)) b.className = "white";
+  else { b.className = "black"; b.style.left = `${BLACK[i] / 7 * 100}%`; }
+  b.onclick = () => setKey(i);
+  $("piano").append(b);
+}
+$("piano").onkeydown = e => {
+  const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  const next = (+document.activeElement.dataset.note + step + 12) % 12;
+  $("piano").children[next].focus();
+  setKey(next);
+};
+$("lower").onclick = () => setKey((song.target + 11) % 12);
+$("higher").onclick = () => setKey((song.target + 1) % 12);
+function setKey(note) { song.target = note; update(); }
+
+function openPlayer(id, { video, key }) {
+  song = { id, tonic: key.tonic, mode: key.mode, target: key.tonic };
+  $("title").textContent = video.title;
+  $("original").value = `${key.tonic} ${key.mode}`;
+  $("hint").textContent = key.sure ? "" : `Best guess. It could also be ${noteName(key.alt.tonic)} ${key.alt.mode}.`;
+  showTune(false);
+  show("player");
+  update();
+}
+
+$("original").onchange = () => {
+  const [tonic, mode] = $("original").value.split(" ");
+  // A key the user picked stays picked. If they haven't moved it, the sound stays as it is.
+  const untouched = song.target === song.tonic;
+  song.tonic = +tonic; song.mode = mode;
+  if (untouched) song.target = song.tonic;
+  $("hint").textContent = untouched ? "Name changed. The sound stays the same until you pick a key." : "Set by you. Moving the music to match.";
+  update();
+};
+
+// Nearest direction: from 6 semitones lower to 5 higher.
+const shiftOf = s => ((s.target - s.tonic + 18) % 12) - 6;
+const busy = () => $("player").classList.contains("busy");
+
+let timer;
+function update() {
+  const semis = shiftOf(song);
+  for (const b of $("piano").children) {
+    const on = +b.dataset.note === song.target;
+    b.setAttribute("aria-checked", on); b.tabIndex = on ? 0 : -1;
+  }
+  $("lower").disabled = semis === -6; $("higher").disabled = semis === 5;
+  const base = `/api/songs/${song.id}/audio?format=m4a&shift=${semis}`;
+  $("save").href = `${base}&download=true&key=${encodeURIComponent(`${NOTES[song.target]} ${song.mode}`)}`;
+  if (audioUrl !== base) {
+    audioUrl = base;
+    $("player").classList.add("busy");
+    $("save").setAttribute("aria-disabled", "true");
+    clearTimeout(timer);
+    timer = setTimeout(() => loadAudio(base, semis), 250);  // skip keys passed over quickly
+  }
+  describe();
+}
+
+async function loadAudio(base, semis) {
+  const broken = message => {
+    if (audioUrl !== base) return;
+    $("player").classList.remove("busy");
+    audioUrl = null;
+    if (loaded) {   // show the key that can still be heard
+      song.target = (song.tonic + loaded.semis + 12) % 12;
+      audioUrl = loaded.base;
+      $("save").removeAttribute("aria-disabled");
+      update();
+    }
+    $("shift").textContent = message;
+  };
+  // The server makes the new version while the old one keeps playing.
+  let sound;
+  try {
+    await api(`/api/songs/${song.id}/versions`, { shift: semis });
+    const res = await fetch(base);
+    if (!res.ok) throw new Error("Couldn't load that version. Pick the key again.");
+    sound = await player.decode(await res.arrayBuffer()).catch(() => { throw new Error("Couldn't play that version. Pick the key again."); });
+  } catch (err) {
+    if (err.status === 409 && audioUrl === base) return loadAudio(base, semis);  // another tab got in between
+    return broken(err instanceof TypeError ? "The app isn't running. Start it again with run.sh." : err.message);
+  }
+  if (audioUrl !== base) return;
+  player.use(sound);
+  loaded = { base, semis };
+  $("player").classList.remove("busy");
+  $("save").removeAttribute("aria-disabled");
+  describe();
+}
+
+function describe() {
+  const semis = shiftOf(song), n = Math.abs(semis);
+  $("key-name").textContent = `${noteName(song.target)} ${song.mode}`;
+  $("shift").textContent = busy() ? "Changing key…" : !semis ? "Original key"
+    : `${n} semitone${n > 1 ? "s" : ""} ${semis > 0 ? "higher" : "lower"}` + (n > 4 ? ", may sound unnatural" : "");
+}
+</script>
+</body>
+</html>

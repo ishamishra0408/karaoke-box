@@ -1,0 +1,12 @@
+# Songs and lyrics you open stay on this computer. They are not ours to share.
+data/
+
+.venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+.running.lock
+.vercel/
+.claude/
+.env*
+.DS_Store

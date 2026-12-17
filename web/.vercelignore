@@ -1,0 +1,5 @@
+_t
+.env*
+.gitignore
+README.md
+package.json
